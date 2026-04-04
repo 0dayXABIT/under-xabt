@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Paperclip, FileText, Trash2, User, Mic, Phone, Flame, PhoneOff, X } from 'lucide-react';
+import { Send, Paperclip, Mic, Phone, PhoneOff } from 'lucide-react';
 
 export default function ChatInterface({
   user,
@@ -11,240 +11,193 @@ export default function ChatInterface({
   isCallActive,
   onEndCall
 }) {
-  const [inputText, setInputText] = useState("");
-  const [viewedMessages, setViewedMessages] = useState(new Set());
-  const [preview, setPreview] = useState(null);
-  const [isRecording, setIsRecording] = useState(false);
+  const [text, setText] = useState("");
+  const [recording, setRecording] = useState(false);
 
-  const mediaRecorder = useRef(null);
-  const audioChunks = useRef([]);
-  const streamRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const bottomRef = useRef(null);
+  const fileRef = useRef();
+  const mediaRecorder = useRef();
+  const chunks = useRef([]);
+  const bottomRef = useRef();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // 🔥 Burn after view
-  const burn = (id) => {
-    setViewedMessages(prev => new Set([...prev, id]));
-    setPreview(null);
+  // ✅ SEND TEXT
+  const sendText = () => {
+    if (!text.trim()) return;
+    onSendMessage({
+      type: "text",
+      content: text,
+      id: Date.now()
+    });
+    setText("");
   };
 
-  // ☣️ Dangerous file detection
-  const isDanger = (name) => /\.(js|html|exe|sh)$/i.test(name);
-
-  // 📎 File upload
+  // ✅ FILE UPLOAD (FIXED MOBILE)
   const handleFile = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      let data = ev.target.result;
+    const url = URL.createObjectURL(file);
 
-      if (isDanger(file.name)) {
-        try {
-          data = atob(data.split(",")[1]);
-        } catch {}
-      }
+    onSendMessage({
+      type: "file",
+      fileType: file.type,
+      fileName: file.name,
+      data: url,
+      id: Date.now()
+    });
 
-      onSendMessage({
-        type: "file",
-        fileType: isDanger(file.name) ? "text/plain" : file.type,
-        fileName: isDanger(file.name) ? file.name + ".txt" : file.name,
-        data,
-        id: Math.random().toString(36)
-      });
-    };
-
-    reader.readAsDataURL(file);
+    e.target.value = null; // 🔥 important fix
   };
 
-  // 🎤 Voice
-  const startRec = async () => {
+  // ✅ VOICE RECORD (WORKING)
+  const startRecording = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
 
     mediaRecorder.current = new MediaRecorder(stream);
-    audioChunks.current = [];
+    chunks.current = [];
 
-    mediaRecorder.current.ondataavailable = e => audioChunks.current.push(e.data);
+    mediaRecorder.current.ondataavailable = e => {
+      chunks.current.push(e.data);
+    };
 
     mediaRecorder.current.onstop = () => {
-      const blob = new Blob(audioChunks.current);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        onSendMessage({
-          type: "file",
-          fileType: "audio/webm",
-          fileName: "voice",
-          data: reader.result,
-          id: Math.random().toString(36)
-        });
-      };
-      reader.readAsDataURL(blob);
+      const blob = new Blob(chunks.current, { type: "audio/mp3" });
+      const url = URL.createObjectURL(blob);
+
+      onSendMessage({
+        type: "audio",
+        data: url,
+        id: Date.now()
+      });
+
       stream.getTracks().forEach(t => t.stop());
     };
 
     mediaRecorder.current.start();
-    setIsRecording(true);
+    setRecording(true);
   };
 
-  const stopRec = () => {
+  const stopRecording = () => {
     mediaRecorder.current?.stop();
-    setIsRecording(false);
-  };
-
-  const sendText = () => {
-    if (!inputText.trim()) return;
-    onSendMessage({ content: inputText, type: "text", id: Math.random().toString(36) });
-    setInputText("");
+    setRecording(false);
   };
 
   return (
-    <div className="flex flex-col h-[100svh] bg-[#0f1115] text-white font-[Rajdhani]">
+    <div className="flex flex-col h-[100svh] bg-[#0f172a] text-white">
 
-      {/* 📞 CALL UI */}
+      {/* HEADER */}
+      <div className="sticky top-0 z-50 bg-[#1e293b] px-4 py-3 flex justify-between items-center shadow-md">
+        <div>
+          <h1 className="font-semibold text-lg">Underworld</h1>
+          <p className="text-xs text-green-400">
+            {peerJoined ? "Online" : "Connecting..."}
+          </p>
+        </div>
+
+        {peerJoined && !isCallActive && (
+          <button onClick={onStartCall}>
+            <Phone />
+          </button>
+        )}
+      </div>
+
+      {/* CALL UI */}
       {(incomingCall || isCallActive) && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50">
-          <div className="bg-[#1a1d23] p-8 rounded-2xl text-center">
-            <Phone className="mx-auto mb-4 text-green-400 animate-pulse"/>
-            <h2>{isCallActive ? "CALL ACTIVE" : "INCOMING CALL"}</h2>
-            <div className="flex gap-5 mt-5 justify-center">
-              {!isCallActive ? (
-                <>
-                  <button onClick={onEndCall} className="bg-red-600 p-3 rounded-full"><PhoneOff/></button>
-                  <button onClick={onStartCall} className="bg-green-600 p-3 rounded-full"><Phone/></button>
-                </>
-              ) : (
-                <button onClick={onEndCall} className="bg-red-600 px-6 py-2 rounded">END</button>
-              )}
-            </div>
+          <div className="bg-[#1e293b] p-6 rounded-xl text-center">
+            <h2 className="mb-4">
+              {isCallActive ? "Call Active" : "Incoming Call"}
+            </h2>
+
+            {!isCallActive ? (
+              <div className="flex gap-4 justify-center">
+                <button onClick={onEndCall} className="bg-red-600 p-3 rounded-full">
+                  <PhoneOff />
+                </button>
+                <button onClick={onStartCall} className="bg-green-600 p-3 rounded-full">
+                  <Phone />
+                </button>
+              </div>
+            ) : (
+              <button onClick={onEndCall} className="bg-red-600 px-6 py-2 rounded">
+                End Call
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* 🔥 HEADER (FIXED) */}
-      <header className="sticky top-0 z-40 bg-[#141821] px-4 py-3 border-b border-zinc-800 flex justify-between items-center">
-        <div>
-          <h1 className="font-bold text-lg">UNDERWORLD</h1>
-          <p className="text-green-400 text-xs">{peerJoined ? "LINK ACTIVE" : "CONNECTING"}</p>
-        </div>
-        <div className="flex gap-2">
-          {peerJoined && <button onClick={onStartCall}><Phone/></button>}
-          <button onClick={() => window.location.reload()}><Trash2/></button>
-        </div>
-      </header>
+      {/* CHAT */}
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
 
-      {/* 💬 CHAT */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((m, i) => {
           const own = m.sender === user.codename;
-          const burned = viewedMessages.has(m.id);
 
           return (
-            <div key={i} className={`flex ${own ? "justify-end" : "justify-start"} gap-2`}>
+            <div key={i} className={`flex ${own ? "justify-end" : "justify-start"}`}>
               
-              <div className="w-8 h-8 bg-zinc-700 rounded-full flex items-center justify-center">
-                <User size={14}/>
-              </div>
+              <div className={`max-w-[75%] p-3 rounded-2xl text-sm ${
+                own ? "bg-green-600 text-white" : "bg-gray-700"
+              }`}>
 
-              <div className={`p-3 rounded-xl max-w-[70%] ${own ? "bg-green-600/20" : "bg-[#1c1f26]"}`}>
+                {m.type === "text" && <p>{m.content}</p>}
 
-                {burned ? (
-                  <div className="flex text-xs opacity-40">
-                    <Flame size={12}/> Burned
-                  </div>
-                ) : m.type === "file" ? (
-                  <>
-                    {m.fileType.includes("image") && (
-                      <img
-                        src={m.data}
-                        onClick={() => setPreview(m)}
-                        className="w-40 rounded cursor-pointer"
-                      />
-                    )}
+                {m.type === "file" && m.fileType.startsWith("image") && (
+                  <img src={m.data} className="rounded-lg max-h-60"/>
+                )}
 
-                    {m.fileType.includes("audio") && (
-                      <audio
-                        src={m.data}
-                        controls
-                        onEnded={() => burn(m.id)}
-                      />
-                    )}
+                {m.type === "file" && !m.fileType.startsWith("image") && (
+                  <a href={m.data} target="_blank" className="underline text-blue-300">
+                    {m.fileName}
+                  </a>
+                )}
 
-                    {m.fileType === "text/plain" && (
-                      <pre className="text-xs whitespace-pre-wrap">{m.data}</pre>
-                    )}
-
-                    {!m.fileType.includes("image") &&
-                      !m.fileType.includes("audio") &&
-                      m.fileType !== "text/plain" && (
-                        <button onClick={() => setPreview(m)}>
-                          <FileText/>
-                          <p className="text-xs">{m.fileName}</p>
-                        </button>
-                      )}
-                  </>
-                ) : (
-                  <p>{m.content}</p>
+                {m.type === "audio" && (
+                  <audio controls src={m.data} className="w-full mt-2"/>
                 )}
 
               </div>
             </div>
           );
         })}
+
         <div ref={bottomRef}/>
       </div>
 
-      {/* ✏️ INPUT */}
-      <div className="p-3 bg-[#141821] border-t border-zinc-800 flex gap-2">
-        <button onClick={() => fileInputRef.current.click()}><Paperclip/></button>
+      {/* INPUT */}
+      <div className="p-3 bg-[#1e293b] flex items-center gap-2">
+
+        <button onClick={() => fileRef.current.click()}>
+          <Paperclip />
+        </button>
 
         <input
-          className="flex-1 bg-[#1c1f26] px-3 py-2 rounded outline-none"
-          placeholder="Type..."
-          value={inputText}
-          onChange={e => setInputText(e.target.value)}
+          className="flex-1 bg-[#334155] px-3 py-2 rounded-lg outline-none"
+          placeholder="Type message..."
+          value={text}
+          onChange={e => setText(e.target.value)}
           onKeyDown={e => e.key === "Enter" && sendText()}
         />
 
         <button
-          onMouseDown={startRec}
-          onMouseUp={stopRec}
-          onTouchStart={startRec}
-          onTouchEnd={stopRec}
-          className={isRecording ? "text-red-500" : ""}
+          onMouseDown={startRecording}
+          onMouseUp={stopRecording}
+          onTouchStart={startRecording}
+          onTouchEnd={stopRecording}
+          className={recording ? "text-red-500" : ""}
         >
-          <Mic/>
+          <Mic />
         </button>
 
-        <button onClick={sendText}><Send/></button>
+        <button onClick={sendText} className="bg-green-600 p-2 rounded-lg">
+          <Send size={16}/>
+        </button>
 
-        <input type="file" hidden ref={fileInputRef} onChange={handleFile}/>
+        <input type="file" hidden ref={fileRef} onChange={handleFile}/>
       </div>
-
-      {/* 👁️ PREVIEW */}
-      {preview && (
-        <div className="fixed inset-0 bg-black/95 flex items-center justify-center z-50">
-          <button onClick={() => setPreview(null)} className="absolute top-5 right-5"><X/></button>
-
-          {preview.fileType.includes("image") ? (
-            <img src={preview.data} className="max-h-[80vh]"/>
-          ) : (
-            <pre className="text-white p-5 max-w-lg">{preview.data}</pre>
-          )}
-
-          <button
-            onClick={() => burn(preview.id)}
-            className="absolute bottom-10 bg-red-600 px-6 py-2 rounded"
-          >
-            BURN
-          </button>
-        </div>
-      )}
     </div>
   );
 }
