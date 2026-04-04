@@ -1,91 +1,93 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Paperclip, Music, FileText, Trash2, User, Mic, Phone, X, Zap, Eye, Flame, PhoneOff } from 'lucide-react';
+import { Send, Paperclip, FileText, Trash2, User, Mic, Phone, X, Zap, Flame, PhoneOff } from 'lucide-react';
 
-export default function ChatInterface({ user, messages, peerJoined, onSendMessage, onStartCall, incomingCall, isCallActive, onEndCall, remoteStream }) {
+export default function ChatInterface({
+  user,
+  messages,
+  peerJoined,
+  onSendMessage,
+  onStartCall,
+  incomingCall,
+  isCallActive,
+  onEndCall,
+  remoteStream,
+  onTyping
+}) {
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [viewedMessages, setViewedMessages] = useState(new Set());
   const [previewFile, setPreviewFile] = useState(null);
-  
+  const [typing, setTyping] = useState(false);
+
   const mediaRecorder = useRef(null);
   const audioChunks = useRef([]);
   const recordingStream = useRef(null);
   const fileInputRef = useRef();
   const messagesEndRef = useRef(null);
-
-  // ✅ NEW: remote audio ref (CALL FIX)
   const remoteAudioRef = useRef(null);
+  const typingTimeout = useRef(null);
 
-  // --- SOUND EFFECTS ---
-  const playSound = (type) => {
-    const sounds = {
-      send: 'https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3',
-      receive: 'https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3',
-    };
-    const audio = new Audio(sounds[type]);
-    audio.volume = 0.3;
-    audio.play().catch(() => {});
-  };
-
-  // ✅ FIXED: message + scroll
+  // ✅ CALL AUDIO FIX (MOBILE SAFE)
   useEffect(() => {
-    if (messages.length > 0) {
-      const lastMsg = messages[messages.length - 1];
-      lastMsg.sender === user.codename ? playSound('send') : playSound('receive');
+    if (isCallActive && remoteStream && remoteAudioRef.current) {
+      const audio = remoteAudioRef.current;
+      audio.srcObject = remoteStream;
+
+      audio.play().catch(() => {
+        setTimeout(() => audio.play().catch(() => {}), 500);
+      });
     }
+  }, [isCallActive, remoteStream]);
+
+  // ✅ AUTO SCROLL
+  useEffect(() => {
     setTimeout(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 100);
   }, [messages]);
 
-  // ✅ FIXED: MOBILE CALL AUDIO PLAYBACK
-  useEffect(() => {
-    if (isCallActive && remoteStream && remoteAudioRef.current) {
-      const audio = remoteAudioRef.current;
+  // ✅ TYPING INDICATOR
+  const handleTyping = (value) => {
+    setInputText(value);
+    onTyping?.(true);
 
-      if (audio.srcObject !== remoteStream) {
-        audio.srcObject = remoteStream;
-      }
+    clearTimeout(typingTimeout.current);
+    typingTimeout.current = setTimeout(() => {
+      onTyping?.(false);
+    }, 1200);
+  };
 
-      const playAudio = async () => {
-        try {
-          await audio.play();
-        } catch (err) {
-          setTimeout(() => {
-            audio.play().catch(() => {});
-          }, 500);
-        }
-      };
+  // ✅ ONE-TIME DELETE
+  const burnEvidence = (id) => {
+    setViewedMessages(prev => new Set([...prev, id]));
+    setPreviewFile(null);
+  };
 
-      playAudio();
-    }
-  }, [isCallActive, remoteStream]);
-
-  // --- FILE ---
+  // ✅ FILE HANDLING
   const handleFile = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = (event) => {
       onSendMessage({
-        type: 'file', fileType: file.type, fileName: file.name, data: event.target.result,
-        id: Math.random().toString(36).substr(2, 9)
+        type: 'file',
+        fileType: file.type,
+        fileName: file.name,
+        data: event.target.result,
+        id: Date.now()
       });
     };
     reader.readAsDataURL(file);
     e.target.value = null;
   };
 
-  const burnEvidence = (id) => {
-    setViewedMessages(prev => new Set([...prev, id]));
-    setPreviewFile(null);
-  };
-
-  // ✅ FIXED: RECORDING (mobile safe)
+  // ✅ VOICE RECORD FIX
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       recordingStream.current = stream;
+
       mediaRecorder.current = new MediaRecorder(stream);
       audioChunks.current = [];
 
@@ -94,28 +96,32 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
       };
 
       mediaRecorder.current.onstop = () => {
-        if (audioChunks.current.length === 0) return;
+        if (!audioChunks.current.length) return;
 
         const blob = new Blob(audioChunks.current, { type: 'audio/webm' });
         const reader = new FileReader();
-        reader.onloadend = () => onSendMessage({ 
-          type: 'file',
-          fileType: 'audio/webm',
-          fileName: `REC_${Date.now()}`,
-          data: reader.result,
-          id: Math.random().toString(36).substr(2, 9)
-        });
+
+        reader.onloadend = () => {
+          onSendMessage({
+            type: 'audio',
+            data: reader.result,
+            id: Date.now()
+          });
+        };
 
         reader.readAsDataURL(blob);
-        recordingStream.current?.getTracks().forEach(t => t.stop());
+        recordingStream.current.getTracks().forEach(t => t.stop());
       };
 
-      mediaRecorder.current.start(200); // 🔥 FIX
+      mediaRecorder.current.start(200);
       setIsRecording(true);
-    } catch (e) { alert("Mic required"); }
+
+    } catch {
+      alert("Microphone permission required");
+    }
   };
 
-  // ✅ FIXED: START CALL (mobile mic attach)
+  // ✅ CALL START FIX
   const handleStartCall = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -126,44 +132,37 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
         }
       });
 
-      // 🔥 IMPORTANT: pass stream
       onStartCall(stream);
-
-    } catch (err) {
-      alert("Mic permission required for calling");
+    } catch {
+      alert("Microphone required for calling");
     }
   };
 
+  const sendText = () => {
+    if (!inputText.trim()) return;
+
+    onSendMessage({
+      type: 'text',
+      content: inputText,
+      id: Date.now()
+    });
+
+    setInputText("");
+    onTyping?.(false);
+  };
+
   return (
-    <div className="flex flex-col h-[100dvh] w-full max-w-[1600px] mx-auto bg-black md:border-x border-white/5 relative font-sans overflow-hidden">
-      
-      {/* ✅ AUDIO ELEMENT (CALL FIX) */}
+    <div className="flex flex-col h-[100dvh] bg-black text-white overflow-hidden">
+
+      {/* AUDIO */}
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-      {/* --- CALLING OVERLAY --- */}
-      {(incomingCall || isCallActive) && (
-        <div className="fixed inset-0 z-[600] bg-black/90 backdrop-blur-3xl flex items-center justify-center p-6">
-          <div className="bg-zinc-900 border border-green-500/20 p-10 rounded-[50px] text-center w-full max-w-sm">
-            <h2 className="text-white font-black text-2xl mb-4">
-              {isCallActive ? "LINE ACTIVE" : "SIGNAL INBOUND"}
-            </h2>
-            <div className="flex justify-center gap-8 mt-8">
-              {!isCallActive ? (
-                <>
-                  <button onClick={onEndCall}><PhoneOff /></button>
-                  <button onClick={handleStartCall}><Phone /></button>
-                </>
-              ) : (
-                <button onClick={onEndCall}>END</button>
-              )}
-            </div>
-          </div>
+      {/* HEADER */}
+      <header className="fixed top-0 w-full z-50 bg-black border-b border-white/10 px-5 h-[80px] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Zap className="text-red-600" />
+          <h1 className="font-bold tracking-widest">UNDERWORLD</h1>
         </div>
-      )}
-
-      {/* --- HEADER --- */}
-      <header className="px-6 py-5 bg-black border-b border-green-500/10 flex justify-between items-center">
-        <h1 className="text-white">Underworld</h1>
 
         {peerJoined && !isCallActive && (
           <button onClick={handleStartCall}>
@@ -172,42 +171,107 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
         )}
       </header>
 
-      {/* --- CHAT --- */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {messages.map((m, i) => (
-          <div key={i}>{m.content}</div>
-        ))}
-        <div ref={messagesEndRef} />
-      </div>
+      {/* CHAT */}
+      <main className="flex-1 overflow-y-auto pt-[90px] px-4 space-y-6">
+        {messages.map((m, i) => {
+          const isOwn = m.sender === user.codename;
+          const burned = viewedMessages.has(m.id);
 
-      {/* --- FOOTER --- */}
-      <footer className="p-4 bg-black">
-        <div className="flex gap-2">
+          return (
+            <div key={i} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
+              <div className="max-w-[75%]">
+
+                {burned ? (
+                  <div className="text-xs opacity-30 italic flex items-center gap-2">
+                    <Flame size={12}/> Destroyed
+                  </div>
+                ) : m.type === "text" ? (
+                  <div className="bg-[#111] px-4 py-3 rounded-xl">
+                    {m.content}
+                  </div>
+                ) : m.type === "audio" ? (
+                  <audio
+                    src={m.data}
+                    controls
+                    onEnded={() => burnEvidence(m.id)}
+                  />
+                ) : (
+                  <button onClick={() => setPreviewFile(m)}>
+                    <div className="bg-[#111] px-4 py-3 rounded-xl">
+                      📎 {m.fileName}
+                    </div>
+                  </button>
+                )}
+
+              </div>
+            </div>
+          );
+        })}
+
+        {/* TYPING */}
+        {typing && (
+          <div className="text-xs opacity-50 italic">Typing...</div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </main>
+
+      {/* FOOTER */}
+      <footer className="p-4 border-t border-white/10">
+        <div className="flex items-center gap-2 bg-[#111] p-2 rounded-full">
+
           <button onClick={() => fileInputRef.current.click()}>
             <Paperclip />
           </button>
 
-          <button onMouseDown={startRecording} onMouseUp={() => {
-            mediaRecorder.current?.stop();
-            setIsRecording(false);
-          }}>
+          <button
+            onMouseDown={startRecording}
+            onMouseUp={() => {
+              mediaRecorder.current?.stop();
+              setIsRecording(false);
+            }}
+          >
             <Mic />
           </button>
 
           <input type="file" ref={fileInputRef} hidden onChange={handleFile} />
 
-          <input value={inputText} onChange={(e) => setInputText(e.target.value)} />
+          <input
+            className="flex-1 bg-transparent outline-none"
+            value={inputText}
+            onChange={(e) => handleTyping(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendText()}
+          />
 
-          <button onClick={() => {
-            if (inputText) {
-              onSendMessage({ content: inputText, type: 'text' });
-              setInputText("");
-            }
-          }}>
+          <button onClick={sendText}>
             <Send />
           </button>
+
         </div>
       </footer>
+
+      {/* PREVIEW */}
+      {previewFile && (
+        <div className="fixed inset-0 bg-black/95 flex items-center justify-center">
+          <div>
+            {previewFile.fileType?.includes("image") ? (
+              <img src={previewFile.data} className="max-h-[70vh]" />
+            ) : (
+              <FileText size={60} />
+            )}
+            <button onClick={() => burnEvidence(previewFile.id)}>Burn</button>
+          </div>
+        </div>
+      )}
+
+      {/* CALL UI */}
+      {isCallActive && (
+        <div className="fixed inset-0 bg-black flex items-center justify-center">
+          <button onClick={onEndCall}>
+            <PhoneOff size={40} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
