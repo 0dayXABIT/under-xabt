@@ -21,24 +21,17 @@ export default function ChatInterface({
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
 
-  // ✅ Auto scroll
+  // 🔄 Scroll
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // 🔥 Detect dangerous files
+  // ☣️ Dangerous file detection
   const isDangerousFile = (type, name) => {
-    return (
-      type.includes("javascript") ||
-      type.includes("html") ||
-      name.endsWith(".js") ||
-      name.endsWith(".html") ||
-      name.endsWith(".exe") ||
-      name.endsWith(".sh")
-    );
+    return type.includes("javascript") || type.includes("html") || name.match(/\.(js|html|exe|sh)$/);
   };
 
-  // 📎 File handler
+  // 📎 File Upload
   const handleFile = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -47,16 +40,14 @@ export default function ChatInterface({
 
     reader.onload = (event) => {
       let data = event.target.result;
-
       let finalType = file.type;
       let finalName = file.name;
 
       if (isDangerousFile(file.type, file.name)) {
         finalType = "text/plain";
         finalName = file.name + ".txt";
-
         try {
-          data = atob(data.split(",")[1]); // decode
+          data = atob(data.split(",")[1]);
         } catch {}
       }
 
@@ -77,7 +68,7 @@ export default function ChatInterface({
     setViewedMessages(prev => new Set([...prev, id]));
   };
 
-  // 🎤 Voice recording
+  // 🎤 Recording
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -86,9 +77,7 @@ export default function ChatInterface({
       mediaRecorder.current = new MediaRecorder(stream);
       audioChunks.current = [];
 
-      mediaRecorder.current.ondataavailable = e => {
-        audioChunks.current.push(e.data);
-      };
+      mediaRecorder.current.ondataavailable = e => audioChunks.current.push(e.data);
 
       mediaRecorder.current.onstop = () => {
         const blob = new Blob(audioChunks.current, { type: "audio/webm" });
@@ -105,14 +94,13 @@ export default function ChatInterface({
         };
 
         reader.readAsDataURL(blob);
-
         recordingStream.current.getTracks().forEach(t => t.stop());
       };
 
       mediaRecorder.current.start();
       setIsRecording(true);
     } catch {
-      alert("Mic permission needed");
+      alert("Mic permission required");
     }
   };
 
@@ -123,7 +111,6 @@ export default function ChatInterface({
     }
   };
 
-  // ✉️ Send text
   const sendText = () => {
     if (!inputText.trim()) return;
 
@@ -137,15 +124,44 @@ export default function ChatInterface({
   };
 
   return (
-    <div className="flex flex-col h-[100svh] bg-[#0a0a0a] text-white font-[Rajdhani]">
+    <div className="flex flex-col h-[100svh] bg-[#0b0f0c] text-white font-[Rajdhani]">
+
+      {/* 📞 CALL OVERLAY */}
+      {(incomingCall || isCallActive) && (
+        <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50">
+          <div className="bg-[#111] p-8 rounded-3xl text-center border border-green-500/20">
+            <Phone className="mx-auto text-green-500 mb-4 animate-pulse" size={40} />
+            <h2 className="text-lg font-bold">
+              {isCallActive ? "CALL ACTIVE" : "INCOMING CALL"}
+            </h2>
+
+            <div className="flex justify-center gap-6 mt-6">
+              {!isCallActive ? (
+                <>
+                  <button onClick={onEndCall} className="bg-red-600 p-4 rounded-full">
+                    <PhoneOff />
+                  </button>
+                  <button onClick={onStartCall} className="bg-green-600 p-4 rounded-full">
+                    <Phone />
+                  </button>
+                </>
+              ) : (
+                <button onClick={onEndCall} className="bg-red-600 px-6 py-3 rounded-xl">
+                  END CALL
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* HEADER */}
-      <header className="flex justify-between items-center px-4 py-3 border-b border-green-500/10 bg-[#0d0d0d] sticky top-0 z-50">
+      <header className="flex justify-between items-center px-4 py-3 bg-[#0d0d0d] border-b border-green-500/10 sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <Zap className="text-green-500" />
           <div>
-            <h1 className="text-[16px] font-bold tracking-widest">UNDERWORLD</h1>
-            <p className="text-[11px] text-green-500">
+            <h1 className="font-bold text-[16px] tracking-widest">UNDERWORLD</h1>
+            <p className="text-green-500 text-xs">
               {peerJoined ? "LINK ACTIVE" : "CONNECTING"}
             </p>
           </div>
@@ -153,7 +169,7 @@ export default function ChatInterface({
 
         <div className="flex gap-2">
           {peerJoined && !isCallActive && (
-            <button onClick={onStartCall} className="p-2 bg-green-600/20 rounded-lg">
+            <button onClick={onStartCall} className="bg-green-600/20 p-2 rounded-lg">
               <Phone size={16} />
             </button>
           )}
@@ -170,41 +186,40 @@ export default function ChatInterface({
           const burned = viewedMessages.has(m.id);
 
           return (
-            <div key={i} className={`flex ${isOwn ? "justify-end" : "justify-start"}`}>
-              <div className={`p-3 rounded-xl max-w-[75%] text-[15px] ${
-                burned
-                  ? "opacity-30 line-through"
-                  : isOwn
-                  ? "bg-green-600/20"
-                  : "bg-zinc-800"
+            <div key={i} className={`flex items-end gap-2 ${isOwn ? "justify-end" : "justify-start"}`}>
+
+              {/* 👤 Avatar */}
+              <div className="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-full">
+                <User size={14} />
+              </div>
+
+              <div className={`p-3 rounded-xl max-w-[70%] ${
+                burned ? "opacity-30 line-through" :
+                isOwn ? "bg-green-600/20 border border-green-500/20" :
+                "bg-zinc-800"
               }`}>
 
                 {burned ? (
                   <div className="flex gap-2 text-xs">
-                    <Flame size={12}/> Deleted
+                    <Flame size={12}/> Burned
                   </div>
                 ) : m.type === "file" ? (
                   <>
                     {m.fileType.includes("audio") ? (
-                      <audio
-                        src={m.data}
-                        controls
-                        onEnded={() => burnEvidence(m.id)}
-                      />
+                      <audio src={m.data} controls onEnded={() => burnEvidence(m.id)} />
                     ) : m.fileType.includes("image") ? (
                       <button onClick={() => burnEvidence(m.id)}>
                         <FileText />
                         <p className="text-xs">Encrypted Image</p>
                       </button>
                     ) : (
-                      <pre className="text-xs whitespace-pre-wrap">
-                        {m.data}
-                      </pre>
+                      <pre className="text-xs whitespace-pre-wrap">{m.data}</pre>
                     )}
                   </>
                 ) : (
                   <p>{m.content}</p>
                 )}
+
               </div>
             </div>
           );
@@ -213,7 +228,7 @@ export default function ChatInterface({
       </div>
 
       {/* INPUT */}
-      <div className="p-3 border-t border-green-500/10 bg-[#0d0d0d]">
+      <div className="p-3 bg-[#0d0d0d] border-t border-green-500/10">
         <div className="flex items-center gap-2 bg-[#151515] rounded-full px-3 py-2">
 
           <button onClick={() => fileInputRef.current.click()}>
@@ -228,6 +243,7 @@ export default function ChatInterface({
             onKeyDown={(e) => e.key === "Enter" && sendText()}
           />
 
+          {/* 🎤 Record */}
           <button
             onMouseDown={startRecording}
             onMouseUp={stopRecording}
@@ -243,9 +259,9 @@ export default function ChatInterface({
           </button>
 
           <input type="file" hidden ref={fileInputRef} onChange={handleFile} />
-
         </div>
       </div>
+
     </div>
   );
 }
