@@ -1,46 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Paperclip, FileText, Trash2, User, Mic, Phone, X, Shield, Flame, PhoneOff, MoreHorizontal, MicOff, Volume2 } from 'lucide-react';
+import { Send, Paperclip, Music, FileText, Trash2, User, Mic, Phone, X, Zap, Eye, Flame, PhoneOff } from 'lucide-react';
 
 export default function ChatInterface({ user, messages, peerJoined, onSendMessage, onStartCall, incomingCall, isCallActive, onEndCall }) {
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [viewedMessages, setViewedMessages] = useState(new Set());
   const [previewFile, setPreviewFile] = useState(null);
-  const [callSeconds, setCallSeconds] = useState(0);
   
   const mediaRecorder = useRef(null);
   const audioChunks = useRef([]);
   const recordingStream = useRef(null);
   const fileInputRef = useRef();
   const messagesEndRef = useRef(null);
-  const timerRef = useRef(null);
 
-  // --- CALL TIMER ---
-  useEffect(() => {
-    if (isCallActive) {
-      setCallSeconds(0);
-      timerRef.current = setInterval(() => setCallSeconds(prev => prev + 1), 1000);
-    } else {
-      clearInterval(timerRef.current);
-      setCallSeconds(0);
-    }
-    return () => clearInterval(timerRef.current);
-  }, [isCallActive]);
-
-  const formatTime = (s) => {
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  // --- SOUNDS ---
+  // --- SOUND EFFECTS ---
   const playSound = (type) => {
     const sounds = {
       send: 'https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3',
       receive: 'https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3',
     };
-    new Audio(sounds[type]).play().catch(() => {});
+    const audio = new Audio(sounds[type]);
+    audio.volume = 0.3;
+    audio.play().catch(() => {});
   };
 
   useEffect(() => {
@@ -50,6 +31,20 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
     }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const handleFile = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      onSendMessage({
+        type: 'file', fileType: file.type, fileName: file.name, data: event.target.result,
+        id: Math.random().toString(36).substr(2, 9)
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = null;
+  };
 
   const burnEvidence = (id) => {
     setViewedMessages(prev => new Set([...prev, id]));
@@ -66,8 +61,8 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
       mediaRecorder.current.onstop = () => {
         const reader = new FileReader();
         reader.onloadend = () => onSendMessage({ 
-          type: 'file', fileType: 'audio/webm', fileName: `Voice_${Date.now()}`, data: reader.result,
-          id: Math.random().toString(36).substr(2, 9) 
+          type: 'file', fileType: 'audio/webm', fileName: `REC_${Date.now()}`, data: reader.result,
+          id: Math.random().toString(36).substr(2, 9)
         });
         reader.readAsDataURL(new Blob(audioChunks.current, { type: 'audio/webm' }));
         recordingStream.current?.getTracks().forEach(t => t.stop());
@@ -78,147 +73,134 @@ export default function ChatInterface({ user, messages, peerJoined, onSendMessag
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] w-full max-w-[1600px] mx-auto bg-[#0a0a0a] text-white font-sans overflow-hidden selection:bg-white/10 relative border-x border-white/5">
+    <div className="flex flex-col h-[100dvh] w-full max-w-[1600px] mx-auto bg-black md:border-x border-white/5 relative font-sans overflow-hidden">
       
-      {/* --- BACKGROUND GRADIENTS (From Auth) --- */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-[10%] -left-[10%] w-[30%] h-[30%] bg-blue-500/5 rounded-full blur-[100px]" />
-        <div className="absolute -bottom-[10%] -right-[10%] w-[30%] h-[30%] bg-emerald-500/5 rounded-full blur-[100px]" />
-      </div>
-
-      {/* --- CALL OVERLAY --- */}
-      <AnimatePresence>
-        {(incomingCall || isCallActive) && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[1000] bg-black/60 backdrop-blur-xl flex items-center justify-center p-6">
-            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-sm bg-[#111] border border-white/5 rounded-[32px] p-10 shadow-2xl flex flex-col items-center">
-              <div className="relative mb-8">
-                <div className={`w-24 h-24 rounded-full bg-white/[0.03] border border-white/10 flex items-center justify-center ${!isCallActive && 'animate-pulse'}`}>
-                  <User size={40} className="text-zinc-500" />
-                </div>
-                {!isCallActive && <div className="absolute -inset-3 border border-emerald-500/20 rounded-full animate-ping" />}
+      {/* --- CALLING OVERLAY (Enhanced) --- */}
+      {(incomingCall || isCallActive) && (
+        <div className="fixed inset-0 z-[600] bg-black/90 backdrop-blur-3xl flex items-center justify-center p-6 animate-in zoom-in-95">
+          <div className="bg-zinc-900 border border-green-500/20 p-10 md:p-16 rounded-[50px] text-center w-full max-w-sm shadow-[0_0_80px_rgba(34,197,94,0.15)]">
+            <div className="relative w-24 h-24 mx-auto mb-10">
+              <div className={`absolute inset-0 bg-green-500 rounded-full blur-3xl opacity-20 ${!isCallActive && 'animate-ping'}`} />
+              <div className="relative w-full h-full bg-black rounded-full flex items-center justify-center border border-green-500/30">
+                <Phone size={40} className="text-green-500 animate-pulse" />
               </div>
-              <h2 className="text-lg font-medium tracking-tight mb-1">{isCallActive ? "Secure Session" : "Incoming Signal"}</h2>
-              <div className="flex items-center gap-2 mb-12">
-                <div className={`w-1.5 h-1.5 rounded-full ${isCallActive ? 'bg-emerald-500 animate-pulse' : 'bg-blue-500'}`} />
-                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-zinc-500">
-                  {isCallActive ? formatTime(callSeconds) : "Establishing..."}
-                </span>
-              </div>
-              <div className="flex gap-4 w-full">
-                {!isCallActive ? (
-                  <>
-                    <button onClick={onEndCall} className="flex-1 py-4 bg-white/[0.03] border border-white/5 text-zinc-400 rounded-2xl hover:bg-red-500/10 hover:text-red-500 transition-all"><PhoneOff size={22} /></button>
-                    <button onClick={onStartCall} className="flex-1 py-4 bg-white text-black font-bold rounded-2xl hover:bg-zinc-200 transition-all shadow-lg shadow-white/5"><Phone size={22} /></button>
-                  </>
-                ) : (
-                  <button onClick={onEndCall} className="w-full py-4 bg-white/[0.03] border border-white/5 text-zinc-400 hover:text-white rounded-2xl font-bold text-[11px] tracking-widest uppercase transition-all">End Handshake</button>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* --- HEADER --- */}
-      <header className="h-20 px-6 md:px-10 border-b border-white/5 flex items-center justify-between bg-black/20 backdrop-blur-md shrink-0 z-50">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 bg-white/[0.03] border border-white/10 rounded-xl flex items-center justify-center">
-            <Shield size={18} className="text-zinc-400" />
-          </div>
-          <div>
-            <h1 className="text-sm font-medium tracking-tight text-white">Secure Channel</h1>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className={`w-1.5 h-1.5 rounded-full ${peerJoined ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]' : 'bg-zinc-800'}`} />
-              <span className="text-[9px] font-bold text-zinc-600 uppercase tracking-[0.1em]">{peerJoined ? "Identified" : "Searching"}</span>
+            </div>
+            <h2 className="text-white font-black text-2xl mb-1 tracking-widest uppercase italic">
+              {isCallActive ? "LINE ACTIVE" : "SIGNAL INBOUND"}
+            </h2>
+            <div className="flex justify-center gap-8 mt-12">
+              {!isCallActive ? (
+                <>
+                  <button onClick={onEndCall} className="p-6 bg-red-600/10 text-red-500 rounded-full border border-red-500/20 hover:bg-red-600 hover:text-white transition-all"><PhoneOff size={24}/></button>
+                  <button onClick={onStartCall} className="p-6 bg-green-600 text-white rounded-full shadow-lg hover:scale-110 transition-all"><Phone size={24}/></button>
+                </>
+              ) : (
+                <button onClick={onEndCall} className="w-full py-5 bg-red-600 text-white rounded-2xl font-black text-xs tracking-widest transition-all">TERMINATE SESSION</button>
+              )}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+      )}
+
+      {/* --- HEADER --- */}
+      <header className="px-6 py-5 md:px-10 md:py-8 bg-black border-b border-green-500/10 flex justify-between items-center backdrop-blur-xl z-50 shrink-0">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 md:w-12 md:h-12 bg-green-500/10 rounded-2xl flex items-center justify-center text-green-500 border border-green-500/30 shadow-[0_0_15px_rgba(34,197,94,0.2)]">
+            <Zap size={22} fill="currentColor" />
+          </div>
+          <div>
+            <h1 className="text-sm md:text-xl font-black tracking-widest text-white uppercase italic leading-none">Underworld</h1>
+            <div className="flex items-center gap-2 mt-1.5">
+              <div className={`w-1.5 h-1.5 rounded-full ${peerJoined ? 'bg-green-500 animate-pulse' : 'bg-zinc-800'}`} />
+              <span className="text-[9px] md:text-[10px] text-zinc-500 font-bold tracking-widest uppercase">{peerJoined ? "LINK ACTIVE" : "SYNCING"}</span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-4">
           {peerJoined && !isCallActive && (
-            <button onClick={onStartCall} className="h-10 px-5 bg-white text-black rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all flex items-center gap-2">
-              <Phone size={12} fill="black" /> Call
-            </button>
+            <button onClick={onStartCall} className="p-3 bg-green-600/10 text-green-500 rounded-xl border border-green-500/20 hover:bg-green-600 hover:text-white transition-all"><Phone size={18} /></button>
           )}
-          <button onClick={() => window.location.reload()} className="p-2.5 text-zinc-700 hover:text-red-500 transition-all">
-            <Trash2 size={18} />
-          </button>
+          <button onClick={() => window.location.reload()} className="p-3 text-zinc-800 hover:text-red-500 transition-colors"><Trash2 size={20} /></button>
         </div>
       </header>
 
-      {/* --- MESSAGES --- */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 scrollbar-hide relative">
+      {/* --- CHAT AREA (Green Theme Visible) --- */}
+      <div className="flex-1 overflow-y-auto p-4 md:p-12 space-y-8 bg-[#020202] scrollbar-hide">
         {messages.map((m, i) => {
           const isOwn = m.sender === user.codename;
           const isBurned = viewedMessages.has(m.id);
           return (
-            <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} key={i} className={`flex items-end gap-3 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-white/5 ${isOwn ? 'bg-white text-black' : 'bg-white/[0.03] text-zinc-600'}`}>
-                <User size={14} />
-              </div>
+            <div key={i} className={`flex items-end gap-3 md:gap-5 ${isOwn ? 'flex-row-reverse' : 'flex-row'} group animate-in slide-in-from-bottom-2`}>
+              <div className={`w-9 h-9 md:w-11 md:h-11 rounded-xl flex items-center justify-center shrink-0 border ${isOwn ? 'bg-green-600/20 border-green-500/30 text-green-500 shadow-[0_0_10px_rgba(34,197,94,0.1)]' : 'bg-zinc-900 border-zinc-800 text-zinc-500'}`}><User size={18} /></div>
+
               <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} max-w-[85%] md:max-w-[70%]`}>
-                <div className={`p-4 rounded-2xl border transition-all duration-500 ${isBurned ? 'bg-transparent border-dashed border-zinc-900 text-zinc-800' : (isOwn ? 'bg-[#1a1a1a] border-white/5 text-zinc-100 rounded-br-none' : 'bg-[#111] border-white/5 text-zinc-300 rounded-bl-none')}`}>
+                <div className={`p-4 md:p-6 rounded-3xl border transition-all duration-700 ${isBurned ? 'bg-zinc-900/5 border-dashed border-zinc-800 text-zinc-900 shadow-none' : (isOwn ? 'bg-green-600/20 border-green-500/30 text-green-400 rounded-br-none shadow-[0_4px_20px_rgba(34,197,94,0.05)]' : 'bg-zinc-900 border-zinc-800 text-zinc-100 rounded-bl-none shadow-xl')}`}>
                   {isBurned ? (
-                    <div className="flex items-center gap-2 italic text-[10px] font-bold uppercase tracking-widest opacity-20"> <Flame size={12} /> Shredded </div>
+                    <div className="flex items-center gap-2 italic text-xs font-bold opacity-30 tracking-widest uppercase"> <Flame size={14} /> Shredded </div>
                   ) : m.type === 'file' ? (
-                    <div className="min-w-[180px]">
+                    <div className="min-w-[180px] md:min-w-[240px]">
                       {m.fileType.includes('audio') ? (
-                        <audio src={m.data} controls onEnded={() => burnEvidence(m.id)} className="h-8 w-full invert grayscale opacity-30" />
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isOwn ? 'bg-green-500/20' : 'bg-zinc-800'}`}><Mic size={16} className="text-green-500"/></div>
+                          <audio src={m.data} controls controlsList="nodownload" onEnded={() => burnEvidence(m.id)} className="h-8 w-full invert grayscale opacity-80" />
+                        </div>
                       ) : (
-                        <button onClick={() => setPreviewFile({ data: m.data, type: m.fileType, name: m.fileName, id: m.id })} className="flex items-center gap-4 text-left group">
-                          <div className="w-12 h-12 bg-white/[0.03] rounded-xl flex items-center justify-center border border-white/5 group-hover:bg-white group-hover:text-black transition-all">
-                             <FileText size={20} />
-                          </div>
-                          <div>
-                            <p className="text-xs font-medium text-zinc-200">{m.fileName}</p>
-                            <p className="text-[9px] text-zinc-500 uppercase mt-0.5 tracking-tight font-bold">Encrypted File</p>
+                        <button onClick={() => setPreviewFile({ data: m.data, type: m.fileType, name: m.fileName, id: m.id })} className="flex items-center gap-4 text-left group/file">
+                          {m.fileType.includes('image') ? (
+                            <div className="relative overflow-hidden rounded-xl border border-green-500/10">
+                              <img src={m.data} className="w-14 h-14 object-cover blur-[10px] group-hover/file:blur-0 transition-all duration-700 shadow-lg" alt="thumb" />
+                            </div>
+                          ) : <FileText size={32} className="text-green-500 shadow-sm" />}
+                          <div className="leading-tight">
+                            <p className="text-[12px] md:text-[14px] font-bold truncate max-w-[120px] text-zinc-100">{m.fileName}</p>
+                            <p className="text-[8px] md:text-[10px] text-green-500 font-black mt-1 uppercase tracking-tighter">View Evidence</p>
                           </div>
                         </button>
                       )}
                     </div>
-                  ) : <p className="text-[14px] leading-relaxed tracking-tight">{m.content}</p>}
+                  ) : <p className="text-[14px] md:text-[16px] leading-relaxed font-bold tracking-tight">{m.content}</p>}
                 </div>
-                <span className="text-[8px] text-zinc-700 font-bold uppercase mt-1.5 tracking-widest">{m.sender}</span>
+                <span className="text-[8px] md:text-[10px] text-zinc-700 font-black tracking-widest uppercase mt-2 px-1">{m.sender}</span>
               </div>
-            </motion.div>
+            </div>
           );
         })}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* --- FOOTER INPUT --- */}
-      <footer className="p-4 md:p-8 shrink-0 bg-transparent">
-        <div className="max-w-3xl mx-auto flex gap-2 md:gap-4 items-center bg-[#111] p-1.5 rounded-2xl border border-white/5 focus-within:border-white/10 transition-all shadow-2xl">
-          <button onClick={() => fileInputRef.current.click()} className="p-3 text-zinc-700 hover:text-white transition-all"><Paperclip size={18} /></button>
-          <button onMouseDown={startRecording} onMouseUp={() => { if(mediaRecorder.current) mediaRecorder.current.stop(); setIsRecording(false); }}
-            className={`p-3 rounded-xl transition-all ${isRecording ? 'text-red-500 bg-red-500/10 animate-pulse' : 'text-zinc-700 hover:text-white'}`}>
-            <Mic size={18}/>
+      {/* --- FOOTER (High Visibility) --- */}
+      <footer className="p-5 md:p-10 bg-black shrink-0">
+        <div className="max-w-4xl mx-auto flex gap-2 md:gap-5 items-center bg-[#111] p-2 rounded-[30px] md:rounded-[45px] border border-green-500/10 focus-within:border-green-500/30 transition-all shadow-2xl">
+          <button onClick={() => fileInputRef.current.click()} className="p-4 text-zinc-600 hover:text-green-500 active:scale-90 transition-all"><Paperclip size={20} /></button>
+          
+          <button onMouseDown={startRecording} onMouseUp={() => { if(mediaRecorder.current) mediaRecorder.current.stop(); setIsRecording(false); }} onTouchStart={startRecording} onTouchEnd={() => { if(mediaRecorder.current) mediaRecorder.current.stop(); setIsRecording(false); }}
+            className={`p-4 rounded-full transition-all ${isRecording ? 'text-red-500 bg-red-500/10 animate-pulse scale-125 shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'text-zinc-600 hover:text-green-500'}`}
+          >
+            <Mic size={20}/>
           </button>
-          <input type="file" ref={fileInputRef} hidden onChange={(e) => {
-             const f = e.target.files[0]; if(!f) return;
-             const r = new FileReader(); r.onload = (ev) => onSendMessage({ type:'file', fileType:f.type, fileName:f.name, data:ev.target.result, id:Math.random().toString(36).substr(2,9) });
-             r.readAsDataURL(f); e.target.value = null;
-          }} />
-          <input className="flex-1 bg-transparent py-3 text-sm outline-none text-white placeholder:text-zinc-800" placeholder="Type message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={(e) => { if(e.key === 'Enter' && inputText) { onSendMessage({ content: inputText, type: 'text', id: Math.random().toString(36).substr(2,9) }); setInputText(""); } }} />
-          <button onClick={() => { if(inputText) { onSendMessage({ content: inputText, type: 'text', id: Math.random().toString(36).substr(2,9) }); setInputText(""); } }} className="bg-white p-3 rounded-xl text-black hover:bg-zinc-200 active:scale-95 transition-all shadow-lg shadow-white/5">
-            <Send size={18} />
+          
+          <input type="file" ref={fileInputRef} hidden onChange={handleFile} />
+          
+          <input className="flex-1 bg-transparent py-4 md:py-6 text-sm md:text-[17px] outline-none text-zinc-100 placeholder:text-zinc-800 font-bold" placeholder="Execute payload..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={(e) => { if(e.key === 'Enter' && inputText) { onSendMessage({ content: inputText, type: 'text', id: Math.random().toString(36).substr(2,9) }); setInputText(""); } }} />
+          
+          <button onClick={() => { if(inputText) { onSendMessage({ content: inputText, type: 'text', id: Math.random().toString(36).substr(2,9) }); setInputText(""); } }} className="bg-green-600 p-4 md:p-6 rounded-[22px] md:rounded-[32px] text-white hover:bg-green-500 shadow-[0_4px_20px_rgba(34,197,94,0.3)] transition-all active:scale-95">
+            <Send size={20} />
           </button>
         </div>
       </footer>
-
-      {/* --- FILE PREVIEW --- */}
-      <AnimatePresence>
-        {previewFile && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[1100] bg-black/95 backdrop-blur-2xl flex flex-col items-center justify-center p-4">
-            <button onClick={() => setPreviewFile(null)} className="absolute top-10 right-10 text-zinc-500 hover:text-white"><X size={32}/></button>
-            <div className="max-w-4xl w-full bg-[#111] p-2 rounded-3xl border border-white/5 overflow-hidden">
-              {previewFile.type.includes('image') ? <img src={previewFile.data} className="max-h-[70vh] mx-auto rounded-2xl" alt="view" /> : <div className="p-20 text-center"><FileText size={80} className="mx-auto text-zinc-800 mb-6" /><p className="text-white font-medium">{previewFile.name}</p></div>}
-            </div>
-            <button onClick={() => burnEvidence(previewFile.id)} className="mt-10 px-10 py-4 bg-red-600/10 text-red-500 border border-red-500/20 rounded-full font-bold text-[10px] tracking-widest hover:bg-red-600 hover:text-white transition-all flex items-center gap-3">
-              <Flame size={16} /> SHRED EVIDENCE
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      
+      {/* --- PREVIEW MODAL --- */}
+      {previewFile && (
+        <div className="fixed inset-0 z-[1100] bg-black/98 flex flex-col items-center justify-center p-4 backdrop-blur-3xl animate-in fade-in">
+          <button onClick={() => setPreviewFile(null)} className="absolute top-10 right-10 text-zinc-600 hover:text-white transition-all"><X size={32}/></button>
+          <div className="max-w-4xl w-full bg-zinc-900/50 p-2 rounded-3xl border border-green-500/10 overflow-hidden shadow-2xl">
+            {previewFile.type.includes('image') ? <img src={previewFile.data} className="max-h-[70vh] mx-auto rounded-2xl shadow-2xl" alt="full" /> : <div className="p-20 text-center"><FileText size={80} className="mx-auto text-green-500 mb-6" /><p className="text-white font-black">{previewFile.name}</p></div>}
+          </div>
+          <button onClick={() => burnEvidence(previewFile.id)} className="mt-10 px-12 py-5 bg-red-600 text-white rounded-full font-black text-xs tracking-widest hover:bg-red-500 transition-all shadow-xl active:scale-95 flex items-center gap-3">
+            <Flame size={20} /> SHRED EVIDENCE
+          </button>
+        </div>
+      )}
 
       <style jsx>{`
         .scrollbar-hide::-webkit-scrollbar { display: none; }
