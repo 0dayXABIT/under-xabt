@@ -1,143 +1,251 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Paperclip, FileText, Trash2, User, Mic, Phone, X, Zap, Flame, PhoneOff } from 'lucide-react';
 
-export default function ChatInterface({ user, messages, peerJoined, onSendMessage, onStartCall, incomingCall, isCallActive, onEndCall }) {
+export default function ChatInterface({
+  user,
+  messages,
+  peerJoined,
+  onSendMessage,
+  onStartCall,
+  incomingCall,
+  isCallActive,
+  onEndCall
+}) {
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [viewedMessages, setViewedMessages] = useState(new Set());
-  const [previewFile, setPreviewFile] = useState(null);
 
+  const mediaRecorder = useRef(null);
+  const audioChunks = useRef([]);
+  const recordingStream = useRef(null);
+  const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
-  const fileInputRef = useRef();
 
   // ✅ Auto scroll
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSend = () => {
+  // 🔥 Detect dangerous files
+  const isDangerousFile = (type, name) => {
+    return (
+      type.includes("javascript") ||
+      type.includes("html") ||
+      name.endsWith(".js") ||
+      name.endsWith(".html") ||
+      name.endsWith(".exe") ||
+      name.endsWith(".sh")
+    );
+  };
+
+  // 📎 File handler
+  const handleFile = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = (event) => {
+      let data = event.target.result;
+
+      let finalType = file.type;
+      let finalName = file.name;
+
+      if (isDangerousFile(file.type, file.name)) {
+        finalType = "text/plain";
+        finalName = file.name + ".txt";
+
+        try {
+          data = atob(data.split(",")[1]); // decode
+        } catch {}
+      }
+
+      onSendMessage({
+        type: "file",
+        fileType: finalType,
+        fileName: finalName,
+        data,
+        id: Math.random().toString(36).substr(2, 9)
+      });
+    };
+
+    reader.readAsDataURL(file);
+  };
+
+  // 🔥 Burn message
+  const burnEvidence = (id) => {
+    setViewedMessages(prev => new Set([...prev, id]));
+  };
+
+  // 🎤 Voice recording
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStream.current = stream;
+
+      mediaRecorder.current = new MediaRecorder(stream);
+      audioChunks.current = [];
+
+      mediaRecorder.current.ondataavailable = e => {
+        audioChunks.current.push(e.data);
+      };
+
+      mediaRecorder.current.onstop = () => {
+        const blob = new Blob(audioChunks.current, { type: "audio/webm" });
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          onSendMessage({
+            type: "file",
+            fileType: "audio/webm",
+            fileName: "voice_note",
+            data: reader.result,
+            id: Math.random().toString(36).substr(2, 9)
+          });
+        };
+
+        reader.readAsDataURL(blob);
+
+        recordingStream.current.getTracks().forEach(t => t.stop());
+      };
+
+      mediaRecorder.current.start();
+      setIsRecording(true);
+    } catch {
+      alert("Mic permission needed");
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorder.current) {
+      mediaRecorder.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  // ✉️ Send text
+  const sendText = () => {
     if (!inputText.trim()) return;
+
     onSendMessage({
       content: inputText,
-      type: 'text',
-      id: Math.random().toString(36)
+      type: "text",
+      id: Math.random().toString(36).substr(2, 9)
     });
+
     setInputText("");
   };
 
-  const burnEvidence = (id) => {
-    setViewedMessages(prev => new Set([...prev, id]));
-    setPreviewFile(null);
-  };
-
   return (
-    <div className="flex flex-col h-screen w-full bg-black text-white overflow-hidden font-[Orbitron]">
+    <div className="flex flex-col h-[100svh] bg-[#0a0a0a] text-white font-[Rajdhani]">
 
       {/* HEADER */}
-      <header className="flex items-center justify-between px-4 py-3 md:px-8 md:py-5 border-b border-green-500/10 bg-black sticky top-0 z-50">
-        
+      <header className="flex justify-between items-center px-4 py-3 border-b border-green-500/10 bg-[#0d0d0d] sticky top-0 z-50">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 flex items-center justify-center border border-green-500/30 rounded-xl text-green-500">
-            <Zap size={18}/>
-          </div>
+          <Zap className="text-green-500" />
           <div>
-            <h1 className="text-sm md:text-lg font-bold tracking-widest">UNDERWORLD</h1>
-            <p className="text-[10px] text-green-500">
+            <h1 className="text-[16px] font-bold tracking-widest">UNDERWORLD</h1>
+            <p className="text-[11px] text-green-500">
               {peerJoined ? "LINK ACTIVE" : "CONNECTING"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex gap-2">
           {peerJoined && !isCallActive && (
             <button onClick={onStartCall} className="p-2 bg-green-600/20 rounded-lg">
-              <Phone size={16}/>
+              <Phone size={16} />
             </button>
           )}
-          <button onClick={() => window.location.reload()} className="p-2 text-zinc-500 hover:text-red-500">
-            <Trash2 size={16}/>
+          <button onClick={() => window.location.reload()} className="p-2 text-zinc-400">
+            <Trash2 size={16} />
           </button>
         </div>
       </header>
 
-      {/* CHAT AREA */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-8 space-y-6">
-
+      {/* CHAT */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((m, i) => {
           const isOwn = m.sender === user.codename;
-          const isBurned = viewedMessages.has(m.id);
+          const burned = viewedMessages.has(m.id);
 
           return (
             <div key={i} className={`flex ${isOwn ? "justify-end" : "justify-start"}`}>
-
-              <div className={`max-w-[80%] p-3 rounded-2xl text-sm ${
-                isBurned
+              <div className={`p-3 rounded-xl max-w-[75%] text-[15px] ${
+                burned
                   ? "opacity-30 line-through"
                   : isOwn
-                  ? "bg-green-600/20 border border-green-500/30"
-                  : "bg-zinc-900 border border-zinc-800"
+                  ? "bg-green-600/20"
+                  : "bg-zinc-800"
               }`}>
 
-                {isBurned ? (
-                  <div className="flex items-center gap-2 text-xs">
-                    <Flame size={12}/> Shredded
+                {burned ? (
+                  <div className="flex gap-2 text-xs">
+                    <Flame size={12}/> Deleted
                   </div>
-                ) : m.type === 'file' ? (
-                  <button onClick={() => setPreviewFile(m)}>
-                    <FileText size={20}/>
-                    <p className="text-xs">{m.fileName}</p>
-                  </button>
+                ) : m.type === "file" ? (
+                  <>
+                    {m.fileType.includes("audio") ? (
+                      <audio
+                        src={m.data}
+                        controls
+                        onEnded={() => burnEvidence(m.id)}
+                      />
+                    ) : m.fileType.includes("image") ? (
+                      <button onClick={() => burnEvidence(m.id)}>
+                        <FileText />
+                        <p className="text-xs">Encrypted Image</p>
+                      </button>
+                    ) : (
+                      <pre className="text-xs whitespace-pre-wrap">
+                        {m.data}
+                      </pre>
+                    )}
+                  </>
                 ) : (
                   <p>{m.content}</p>
                 )}
-
               </div>
             </div>
           );
         })}
-
-        <div ref={messagesEndRef}/>
+        <div ref={messagesEndRef} />
       </div>
 
       {/* INPUT */}
-      <div className="p-3 md:p-5 border-t border-green-500/10 bg-black">
-        <div className="flex items-center gap-2 bg-[#111] rounded-full px-3 py-2">
+      <div className="p-3 border-t border-green-500/10 bg-[#0d0d0d]">
+        <div className="flex items-center gap-2 bg-[#151515] rounded-full px-3 py-2">
 
           <button onClick={() => fileInputRef.current.click()}>
-            <Paperclip size={18}/>
+            <Paperclip />
           </button>
 
           <input
-            className="flex-1 bg-transparent outline-none text-sm px-2"
-            placeholder="Type..."
+            className="flex-1 bg-transparent outline-none text-[15px]"
+            placeholder="Type message..."
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSend()}
+            onKeyDown={(e) => e.key === "Enter" && sendText()}
           />
 
-          <button onClick={handleSend} className="bg-green-600 p-2 rounded-full">
-            <Send size={16}/>
+          <button
+            onMouseDown={startRecording}
+            onMouseUp={stopRecording}
+            onTouchStart={startRecording}
+            onTouchEnd={stopRecording}
+            className={isRecording ? "text-red-500 animate-pulse" : ""}
+          >
+            <Mic />
           </button>
+
+          <button onClick={sendText} className="bg-green-600 p-2 rounded-full">
+            <Send size={16} />
+          </button>
+
+          <input type="file" hidden ref={fileInputRef} onChange={handleFile} />
 
         </div>
       </div>
-
-      {/* PREVIEW */}
-      {previewFile && (
-        <div className="fixed inset-0 bg-black/95 flex items-center justify-center z-50">
-          <button onClick={() => setPreviewFile(null)} className="absolute top-5 right-5">
-            <X/>
-          </button>
-
-          <div className="bg-zinc-900 p-5 rounded-xl">
-            <p>{previewFile.fileName}</p>
-            <button onClick={() => burnEvidence(previewFile.id)} className="mt-4 text-red-500">
-              SHRED
-            </button>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }
